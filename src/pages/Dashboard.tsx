@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/integrations/supabase/client';
+import api from '@/lib/api';
 import { 
   Users, 
   FileText, 
@@ -15,7 +15,8 @@ import {
   CheckCircle,
   Clock,
   TrendingUp,
-  ArrowRight
+  ArrowRight,
+  Shield
 } from 'lucide-react';
 
 interface DashboardStats {
@@ -45,41 +46,33 @@ export default function Dashboard() {
 
   const fetchDashboardStats = async () => {
     try {
-      // Fetch total clientes
-      const { count: clientesCount } = await supabase
-        .from('clientes')
-        .select('*', { count: 'exact', head: true });
+      // Peticiones en paralelo a tu API local
+      const [clientesRes, contratosRes, productosRes] = await Promise.all([
+        api.get('/clientes'),
+        api.get('/contratos'),
+        api.get('/productos?estado=disponible')
+      ]);
 
-      // Fetch contratos activos
-      const { count: contratosCount } = await supabase
-        .from('contratos')
-        .select('*', { count: 'exact', head: true })
-        .eq('estatus', 'activo');
-
-      // Fetch productos disponibles
-      const { count: productosCount } = await supabase
-        .from('productos')
-        .select('*', { count: 'exact', head: true })
-        .eq('estado', 'disponible');
-
-      // Fetch contratos with payments due today
-      const today = new Date().toISOString().split('T')[0];
-      const { data: contratosData } = await supabase
-        .from('contratos')
-        .select('id, monto_total, cuotas, fecha_inicio, frecuencia_pago, saldo_restante')
-        .eq('estatus', 'activo');
+      const clientes = clientesRes.data;
+      const contratos = contratosRes.data;
+      const productos = productosRes.data;
 
       // Calculate cobros del día (simplified - would need proper date calculation)
       let cobrosHoy = 0;
       let montoCobroHoy = 0;
       let contratosMorosos = 0;
 
-      if (contratosData) {
-        contratosData.forEach(contrato => {
-          const montoCuota = contrato.monto_total / contrato.cuotas;
+      if (contratos) {
+        contratos.forEach((contrato: any) => {
+          if (contrato.estatus !== 'activo') return;
+
+          const montoCuota = Number(contrato.monto_total) / contrato.cuotas;
           const fechaInicio = new Date(contrato.fecha_inicio);
           const hoy = new Date();
-          const diasDesdeInicio = Math.floor((hoy.getTime() - fechaInicio.getTime()) / (1000 * 60 * 60 * 24));
+          
+          // Calcular días ignorando la hora
+          const diffTime = Math.abs(hoy.setHours(0,0,0,0) - fechaInicio.setHours(0,0,0,0));
+          const diasDesdeInicio = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
           const intervalo = contrato.frecuencia_pago === 'semanal' ? 7 : 15;
           
           if (diasDesdeInicio >= 0 && diasDesdeInicio % intervalo === 0) {
@@ -89,17 +82,18 @@ export default function Dashboard() {
           
           // Simple mora check (if saldo > expected based on time)
           const cuotasEsperadas = Math.floor(diasDesdeInicio / intervalo) + 1;
-          const pagoEsperado = contrato.monto_total - (cuotasEsperadas * montoCuota);
-          if (contrato.saldo_restante > Math.max(0, pagoEsperado + montoCuota)) {
+          const pagoEsperado = Number(contrato.monto_total) - (cuotasEsperadas * montoCuota);
+          
+          if (Number(contrato.saldo_restante) > Math.max(0, pagoEsperado + montoCuota)) {
             contratosMorosos++;
           }
         });
       }
 
       setStats({
-        totalClientes: clientesCount || 0,
-        contratosActivos: contratosCount || 0,
-        productosDisponibles: productosCount || 0,
+        totalClientes: clientes.length || 0,
+        contratosActivos: contratos.filter((c: any) => c.estatus === 'activo').length || 0,
+        productosDisponibles: productos.length || 0,
         cobrosHoy,
         montoCobroHoy,
         contratosMorosos,
@@ -157,7 +151,7 @@ export default function Dashboard() {
         {/* Header */}
         <div>
           <h1 className="text-3xl font-bold text-foreground">
-            ¡Hola, {profile?.full_name || profile?.username}!
+            ¡Hola, {profile?.nombre || 'Usuario'}!
           </h1>
           <p className="text-muted-foreground mt-1">
             Aquí tienes un resumen de tu día
@@ -247,25 +241,47 @@ export default function Dashboard() {
           </Card>
 
           {isAdmin && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-primary" />
-                  Nuevo Contrato
-                </CardTitle>
-                <CardDescription>
-                  Crea un nuevo contrato de crédito
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button asChild variant="outline" className="w-full">
-                  <Link to="/contratos/nuevo">
-                    Crear Contrato
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Link>
-                </Button>
-              </CardContent>
-            </Card>
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-primary" />
+                    Nuevo Contrato
+                  </CardTitle>
+                  <CardDescription>
+                    Crea un nuevo contrato de crédito
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button asChild variant="outline" className="w-full">
+                    <Link to="/contratos/nuevo">
+                      Crear Contrato
+                      <ArrowRight className="w-4 h-4 ml-2" />
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Shield className="w-5 h-5 text-primary" />
+                    Usuarios
+                  </CardTitle>
+                  <CardDescription>
+                    Administra el acceso del personal
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button asChild variant="outline" className="w-full">
+                    <Link to="/usuarios">
+                      Gestionar Usuarios
+                      <ArrowRight className="w-4 h-4 ml-2" />
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </>
           )}
         </div>
 

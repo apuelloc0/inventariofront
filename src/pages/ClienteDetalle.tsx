@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { supabase } from '@/integrations/supabase/client';
+import api from '@/lib/api';
 import { Cliente, Contrato } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
 import { ArrowLeft, Phone, MapPin, FileText, Loader2, Plus } from 'lucide-react';
@@ -32,25 +32,16 @@ export default function ClienteDetalle() {
 
   const fetchClienteData = async () => {
     try {
-      // Fetch cliente
-      const { data: clienteData, error: clienteError } = await supabase
-        .from('clientes')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (clienteError) throw clienteError;
-      setCliente(clienteData as Cliente);
-
-      // Fetch contratos
-      const { data: contratosData, error: contratosError } = await supabase
-        .from('contratos')
-        .select('*, producto:productos(*)')
-        .eq('cliente_id', id)
-        .order('created_at', { ascending: false });
-
-      if (contratosError) throw contratosError;
-      setContratos(contratosData as Contrato[]);
+      // Petición única a tu Backend Local
+      const { data } = await api.get(`/clientes/${id}`);
+      
+      setCliente(data);
+      
+      // El backend ahora devuelve los contratos dentro del objeto cliente.
+      // Sequelize suele devolverlos en mayúscula "Contratos" o minúscula según configuración.
+      // Aquí asumimos que vienen en la propiedad 'Contratos' (por defecto en Sequelize)
+      // Si no, ajustamos a data.Contratos || []
+      setContratos(data.Contratos || []);
     } catch (error) {
       console.error('Error fetching cliente data:', error);
     } finally {
@@ -133,7 +124,7 @@ export default function ClienteDetalle() {
               </div>
               <div className="pt-4 border-t">
                 <p className="text-xs text-muted-foreground">
-                  Registrado el {format(new Date(cliente.created_at), "d 'de' MMMM, yyyy", { locale: es })}
+                  Registrado el {format(new Date(cliente.createdAt), "d 'de' MMMM, yyyy", { locale: es })}
                 </p>
               </div>
             </CardContent>

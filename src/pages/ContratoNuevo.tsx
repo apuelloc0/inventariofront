@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import api from '@/lib/api';
 import { Cliente, Producto, FrecuenciaPago } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
 import { ArrowLeft, Loader2, Calculator } from 'lucide-react';
@@ -47,15 +47,12 @@ export default function ContratoNuevo() {
   const fetchData = async () => {
     try {
       const [clientesRes, productosRes] = await Promise.all([
-        supabase.from('clientes').select('*').order('nombre'),
-        supabase.from('productos').select('*').eq('estado', 'disponible').order('nombre'),
+        api.get('/clientes'),
+        api.get('/productos?estado=disponible'),
       ]);
 
-      if (clientesRes.error) throw clientesRes.error;
-      if (productosRes.error) throw productosRes.error;
-
-      setClientes(clientesRes.data as Cliente[]);
-      setProductos(productosRes.data as Producto[]);
+      setClientes(clientesRes.data);
+      setProductos(productosRes.data);
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
@@ -71,26 +68,21 @@ export default function ContratoNuevo() {
       const montoTotal = parseFloat(formData.monto_total);
       const cuotas = parseInt(formData.cuotas);
 
-      const { error } = await supabase.from('contratos').insert({
-        cliente_id: formData.cliente_id,
-        producto_id: formData.producto_id,
+      await api.post('/contratos', {
+        clienteId: formData.cliente_id,
+        productoId: formData.producto_id,
         monto_total: montoTotal,
         cuotas,
         frecuencia_pago: formData.frecuencia_pago,
         fecha_inicio: formData.fecha_inicio,
-        saldo_restante: montoTotal,
-        estatus: 'activo',
-        created_by: user?.id,
       });
-
-      if (error) throw error;
 
       toast({ title: 'Contrato creado correctamente' });
       navigate('/contratos');
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: 'No se pudo crear el contrato',
+        description: error.response?.data?.message || 'No se pudo crear el contrato',
         variant: 'destructive',
       });
     } finally {

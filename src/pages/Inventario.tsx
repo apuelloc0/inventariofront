@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import MainLayout from '@/components/layout/MainLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
   TableBody,
@@ -31,27 +31,39 @@ import {
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
-import { Producto, TipoProducto, EstadoProducto } from '@/types/database';
-import { Search, Plus, Edit, Loader2, Package } from 'lucide-react';
+import api from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
+import { Search, Plus, Loader2, Edit, ShoppingBag, Archive } from 'lucide-react';
+
+interface Producto {
+  id: string;
+  nombre: string;
+  sku: string;
+  tipo: 'linea_blanca' | 'linea_marron';
+  estado: 'disponible' | 'vendido';
+  precio_referencia: number;
+  descripcion: string;
+  createdAt: string;
+}
 
 export default function Inventario() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filterTipo, setFilterTipo] = useState<string>('all');
-  const [filterEstado, setFilterEstado] = useState<string>('all');
+  const { isAdmin } = useAuth();
+  const { toast } = useToast();
+
+  // Estados para el diálogo de crear/editar
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingProducto, setEditingProducto] = useState<Producto | null>(null);
   const [formData, setFormData] = useState({
     nombre: '',
     sku: '',
-    tipo: 'linea_blanca' as TipoProducto,
-    descripcion: '',
+    tipo: 'linea_blanca',
     precio_referencia: '',
+    descripcion: ''
   });
   const [saving, setSaving] = useState(false);
-  const { toast } = useToast();
 
   useEffect(() => {
     fetchProductos();
@@ -59,67 +71,36 @@ export default function Inventario() {
 
   const fetchProductos = async () => {
     try {
-      const { data, error } = await supabase
-        .from('productos')
-        .select('*')
-        .order('nombre');
-
-      if (error) throw error;
-      setProductos(data as Producto[]);
+      const { data } = await api.get('/productos');
+      setProductos(data);
     } catch (error) {
       console.error('Error fetching productos:', error);
-      toast({
-        title: 'Error',
-        description: 'No se pudieron cargar los productos',
-        variant: 'destructive',
-      });
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-
     try {
-      const productData = {
-        nombre: formData.nombre,
-        sku: formData.sku,
-        tipo: formData.tipo,
-        descripcion: formData.descripcion || null,
-        precio_referencia: formData.precio_referencia ? parseFloat(formData.precio_referencia) : null,
+      const payload = {
+        ...formData,
+        precio_referencia: parseFloat(formData.precio_referencia) || 0
       };
 
       if (editingProducto) {
-        const { error } = await supabase
-          .from('productos')
-          .update(productData)
-          .eq('id', editingProducto.id);
-
-        if (error) throw error;
-        toast({ title: 'Producto actualizado correctamente' });
+        await api.put(`/productos/${editingProducto.id}`, payload);
+        toast({ title: "Producto actualizado" });
       } else {
-        const { error } = await supabase.from('productos').insert({
-          ...productData,
-          estado: 'disponible' as EstadoProducto,
-        });
-
-        if (error) throw error;
-        toast({ title: 'Producto creado correctamente' });
+        await api.post('/productos', payload);
+        toast({ title: "Producto creado" });
       }
-
       setDialogOpen(false);
       resetForm();
       fetchProductos();
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error.message?.includes('duplicate')
-          ? 'Ya existe un producto con ese SKU'
-          : 'No se pudo guardar el producto',
-        variant: 'destructive',
-      });
+    } catch (error) {
+      toast({ title: "Error al guardar", variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -130,48 +111,80 @@ export default function Inventario() {
       nombre: '',
       sku: '',
       tipo: 'linea_blanca',
-      descripcion: '',
       precio_referencia: '',
+      descripcion: ''
     });
     setEditingProducto(null);
   };
 
-  const openEditDialog = (producto: Producto) => {
-    setEditingProducto(producto);
+  const openEdit = (p: Producto) => {
+    setEditingProducto(p);
     setFormData({
-      nombre: producto.nombre,
-      sku: producto.sku,
-      tipo: producto.tipo,
-      descripcion: producto.descripcion || '',
-      precio_referencia: producto.precio_referencia?.toString() || '',
+      nombre: p.nombre,
+      sku: p.sku || '',
+      tipo: p.tipo,
+      precio_referencia: p.precio_referencia.toString(),
+      descripcion: p.descripcion || ''
     });
     setDialogOpen(true);
   };
 
-  const getTipoBadge = (tipo: TipoProducto) => {
-    return (
-      <Badge variant="outline">
-        {tipo === 'linea_blanca' ? 'Línea Blanca' : 'Línea Marrón'}
-      </Badge>
-    );
-  };
+  const filteredProductos = productos.filter(p => 
+    p.nombre.toLowerCase().includes(search.toLowerCase()) ||
+    p.sku?.toLowerCase().includes(search.toLowerCase())
+  );
 
-  const getEstadoBadge = (estado: EstadoProducto) => {
-    return (
-      <Badge variant={estado === 'disponible' ? 'default' : 'secondary'}>
-        {estado === 'disponible' ? 'Disponible' : 'Vendido'}
-      </Badge>
-    );
-  };
+  const disponibles = filteredProductos.filter(p => p.estado === 'disponible');
+  const vendidos = filteredProductos.filter(p => p.estado === 'vendido');
 
-  const filteredProductos = productos.filter((p) => {
-    const matchesSearch =
-      p.nombre.toLowerCase().includes(search.toLowerCase()) ||
-      p.sku.toLowerCase().includes(search.toLowerCase());
-    const matchesTipo = filterTipo === 'all' || p.tipo === filterTipo;
-    const matchesEstado = filterEstado === 'all' || p.estado === filterEstado;
-    return matchesSearch && matchesTipo && matchesEstado;
-  });
+  const ProductoTable = ({ data, showActions = false }: { data: Producto[], showActions?: boolean }) => (
+    <div className="rounded-md border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>SKU / Serial</TableHead>
+            <TableHead>Nombre</TableHead>
+            <TableHead>Tipo</TableHead>
+            <TableHead>Precio Ref.</TableHead>
+            <TableHead>Estado</TableHead>
+            {showActions && <TableHead className="text-right">Acciones</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                No hay productos en esta sección
+              </TableCell>
+            </TableRow>
+          ) : (
+            data.map((p) => (
+              <TableRow key={p.id}>
+                <TableCell className="font-mono text-xs">{p.sku || '-'}</TableCell>
+                <TableCell className="font-medium">{p.nombre}</TableCell>
+                <TableCell>
+                  {p.tipo === 'linea_blanca' ? 'Línea Blanca' : 'Línea Marrón'}
+                </TableCell>
+                <TableCell>${Number(p.precio_referencia).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</TableCell>
+                <TableCell>
+                  <Badge variant={p.estado === 'disponible' ? 'default' : 'secondary'}>
+                    {p.estado.toUpperCase()}
+                  </Badge>
+                </TableCell>
+                {showActions && (
+                  <TableCell className="text-right">
+                    <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  );
 
   return (
     <MainLayout>
@@ -179,192 +192,107 @@ export default function Inventario() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold">Inventario</h1>
-            <p className="text-muted-foreground">Gestión de productos</p>
+            <p className="text-muted-foreground">Gestión de productos y stock</p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={(open) => {
-            setDialogOpen(open);
-            if (!open) resetForm();
-          }}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="w-4 h-4 mr-2" />
-                Nuevo Producto
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {editingProducto ? 'Editar Producto' : 'Nuevo Producto'}
-                </DialogTitle>
-                <DialogDescription>
-                  {editingProducto
-                    ? 'Modifica los datos del producto'
-                    : 'Ingresa los datos del nuevo producto'}
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="nombre">Nombre *</Label>
-                  <Input
-                    id="nombre"
-                    value={formData.nombre}
-                    onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                    placeholder="Nevera Samsung 300L"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="sku">SKU *</Label>
-                  <Input
-                    id="sku"
-                    value={formData.sku}
-                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                    placeholder="NEV-SAM-001"
-                    required
-                    disabled={!!editingProducto}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="tipo">Tipo *</Label>
-                  <Select
-                    value={formData.tipo}
-                    onValueChange={(value) => setFormData({ ...formData, tipo: value as TipoProducto })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="linea_blanca">Línea Blanca</SelectItem>
-                      <SelectItem value="linea_marron">Línea Marrón</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="precio">Precio de Referencia</Label>
-                  <Input
-                    id="precio"
-                    type="number"
-                    step="0.01"
-                    value={formData.precio_referencia}
-                    onChange={(e) => setFormData({ ...formData, precio_referencia: e.target.value })}
-                    placeholder="500.00"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="descripcion">Descripción</Label>
-                  <Input
-                    id="descripcion"
-                    value={formData.descripcion}
-                    onChange={(e) => setFormData({ ...formData, descripcion: e.target.value })}
-                    placeholder="Descripción del producto"
-                  />
-                </div>
-                <DialogFooter>
-                  <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                    Cancelar
-                  </Button>
-                  <Button type="submit" disabled={saving}>
-                    {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                    {editingProducto ? 'Actualizar' : 'Crear'}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
+          {isAdmin && (
+            <Dialog open={dialogOpen} onOpenChange={(open) => {
+              setDialogOpen(open);
+              if(!open) resetForm();
+            }}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Nuevo Producto
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{editingProducto ? 'Editar Producto' : 'Nuevo Producto'}</DialogTitle>
+                  <DialogDescription>Ingresa los detalles del equipo.</DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleSave} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Nombre</Label>
+                      <Input required value={formData.nombre} onChange={e => setFormData({...formData, nombre: e.target.value})} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>SKU / Serial</Label>
+                      <Input required value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Tipo</Label>
+                      <Select value={formData.tipo} onValueChange={val => setFormData({...formData, tipo: val as any})}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="linea_blanca">Línea Blanca</SelectItem>
+                          <SelectItem value="linea_marron">Línea Marrón</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Precio Referencia</Label>
+                      <Input type="number" step="0.01" value={formData.precio_referencia} onChange={e => setFormData({...formData, precio_referencia: e.target.value})} />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Descripción</Label>
+                    <Input value={formData.descripcion} onChange={e => setFormData({...formData, descripcion: e.target.value})} />
+                  </div>
+                  <DialogFooter>
+                    <Button type="submit" disabled={saving}>
+                      {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                      Guardar
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
 
         <Card>
           <CardHeader>
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-              <CardTitle className="flex items-center gap-2">
-                <Package className="w-5 h-5" />
-                Lista de Productos
-              </CardTitle>
-              <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
-                <div className="relative flex-1 sm:flex-none">
-                  <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-10 w-full sm:w-48"
-                  />
-                </div>
-                <Select value={filterTipo} onValueChange={setFilterTipo}>
-                  <SelectTrigger className="w-full sm:w-40">
-                    <SelectValue placeholder="Tipo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos los tipos</SelectItem>
-                    <SelectItem value="linea_blanca">Línea Blanca</SelectItem>
-                    <SelectItem value="linea_marron">Línea Marrón</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={filterEstado} onValueChange={setFilterEstado}>
-                  <SelectTrigger className="w-full sm:w-40">
-                    <SelectValue placeholder="Estado" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos</SelectItem>
-                    <SelectItem value="disponible">Disponible</SelectItem>
-                    <SelectItem value="vendido">Vendido</SelectItem>
-                  </SelectContent>
-                </Select>
+            <div className="flex justify-between items-center">
+              <CardTitle>Productos</CardTitle>
+              <div className="relative w-64">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input 
+                  placeholder="Buscar por nombre o serial..." 
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  className="pl-10"
+                />
               </div>
             </div>
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-              </div>
-            ) : filteredProductos.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                {search || filterTipo !== 'all' || filterEstado !== 'all'
-                  ? 'No se encontraron productos'
-                  : 'No hay productos registrados'}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Nombre</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead>Precio Ref.</TableHead>
-                      <TableHead>Estado</TableHead>
-                      <TableHead className="text-right">Acciones</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredProductos.map((producto) => (
-                      <TableRow key={producto.id}>
-                        <TableCell className="font-mono text-sm">{producto.sku}</TableCell>
-                        <TableCell className="font-medium">{producto.nombre}</TableCell>
-                        <TableCell>{getTipoBadge(producto.tipo)}</TableCell>
-                        <TableCell>
-                          {producto.precio_referencia
-                            ? `$${Number(producto.precio_referencia).toLocaleString('es-MX', { minimumFractionDigits: 2 })}`
-                            : '-'}
-                        </TableCell>
-                        <TableCell>{getEstadoBadge(producto.estado)}</TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openEditDialog(producto)}
-                            disabled={producto.estado === 'vendido'}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+            <Tabs defaultValue="disponibles">
+              <TabsList className="grid w-full grid-cols-2 mb-4">
+                <TabsTrigger value="disponibles" className="flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4" />
+                  Disponibles ({disponibles.length})
+                </TabsTrigger>
+                <TabsTrigger value="vendidos" className="flex items-center gap-2">
+                  <Archive className="w-4 h-4" />
+                  Vendidos / Historial ({vendidos.length})
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="disponibles">
+                {loading ? <div className="flex justify-center py-8"><Loader2 className="animate-spin" /></div> : 
+                  <ProductoTable data={disponibles} showActions={isAdmin} />
+                }
+              </TabsContent>
+              
+              <TabsContent value="vendidos">
+                {loading ? <div className="flex justify-center py-8"><Loader2 className="animate-spin" /></div> : 
+                  <ProductoTable data={vendidos} showActions={false} />
+                }
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       </div>

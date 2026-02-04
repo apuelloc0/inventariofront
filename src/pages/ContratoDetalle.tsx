@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import api from '@/lib/api';
 import { Contrato, Abono, EstadoContrato } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
 import { ArrowLeft, Loader2, CreditCard, Calendar, DollarSign, User, Package } from 'lucide-react';
@@ -50,22 +50,15 @@ export default function ContratoDetalle() {
 
   const fetchData = async () => {
     try {
-      const [contratoRes, abonosRes] = await Promise.all([
-        supabase
-          .from('contratos')
-          .select('*, cliente:clientes(*), producto:productos(*)')
-          .eq('id', id)
-          .single(),
-        supabase
-          .from('abonos')
-          .select('*')
-          .eq('contrato_id', id)
-          .order('fecha_pago', { ascending: false }),
-      ]);
-
-      if (contratoRes.error) throw contratoRes.error;
-      setContrato(contratoRes.data as Contrato);
-      setAbonos(abonosRes.data as Abono[]);
+      // Petición única al backend (ya incluye abonos, cliente y producto)
+      const { data } = await api.get(`/contratos/${id}`);
+      
+      setContrato(data);
+      
+      // Sequelize devuelve los abonos incluidos. 
+      // Verificamos si vienen como 'Abonos' (mayúscula por defecto) o 'abonos'
+      // @ts-ignore
+      setAbonos(data.Abonos || data.abonos || []);
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
@@ -89,15 +82,13 @@ export default function ContratoDetalle() {
 
     setSaving(true);
     try {
-      const { error } = await supabase.from('abonos').insert({
-        contrato_id: contrato.id,
+      await api.post('/abonos', {
+        contratoId: contrato.id,
         monto_pagado: monto,
-        fecha_pago: new Date().toISOString().split('T')[0],
-        registrado_por: user?.id,
+        registradoPor: user?.id,
         notas: notasAbono || null,
       });
 
-      if (error) throw error;
 
       toast({ title: 'Abono registrado correctamente' });
       setDialogOpen(false);
@@ -107,7 +98,7 @@ export default function ContratoDetalle() {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: 'No se pudo registrar el abono',
+        description: error.response?.data?.message || 'No se pudo registrar el abono',
         variant: 'destructive',
       });
     } finally {
@@ -181,7 +172,7 @@ export default function ContratoDetalle() {
                 {getStatusBadge(contrato.estatus)}
               </div>
               <p className="text-muted-foreground">
-                Creado el {format(new Date(contrato.created_at), "d 'de' MMMM, yyyy", { locale: es })}
+                Creado el {format(new Date(contrato.createdAt), "d 'de' MMMM, yyyy", { locale: es })}
               </p>
             </div>
           </div>
@@ -258,7 +249,7 @@ export default function ContratoDetalle() {
                 <p className="text-sm text-muted-foreground mt-1">{contrato.cliente.telefono}</p>
               )}
               <Button variant="link" className="px-0 mt-2" asChild>
-                <Link to={`/clientes/${contrato.cliente_id}`}>Ver perfil</Link>
+                <Link to={`/clientes/${contrato.clienteId}`}>Ver perfil</Link>
               </Button>
             </CardContent>
           </Card>

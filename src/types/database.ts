@@ -10,15 +10,15 @@ export interface Profile {
   user_id: string;
   username: string;
   full_name: string | null;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface UserRole {
   id: string;
   user_id: string;
   role: AppRole;
-  created_at: string;
+  createdAt: string;
 }
 
 export interface Cliente {
@@ -27,8 +27,10 @@ export interface Cliente {
   nombre: string;
   telefono: string | null;
   direccion: string | null;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
+  // Sequelize a veces devuelve las relaciones en mayúscula o minúscula, definimos ambas por seguridad
+  Contratos?: Contrato[];
 }
 
 export interface Producto {
@@ -39,14 +41,14 @@ export interface Producto {
   estado: EstadoProducto;
   descripcion: string | null;
   precio_referencia: number | null;
-  created_at: string;
-  updated_at: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Contrato {
   id: string;
-  cliente_id: string;
-  producto_id: string;
+  clienteId: string;
+  productoId: string;
   monto_total: number;
   cuotas: number;
   frecuencia_pago: FrecuenciaPago;
@@ -54,9 +56,9 @@ export interface Contrato {
   saldo_restante: number;
   estatus: EstadoContrato;
   notas: string | null;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
+  creadoPor: string | null;
+  createdAt: string;
+  updatedAt: string;
   // Joined data
   cliente?: Cliente;
   producto?: Producto;
@@ -64,12 +66,12 @@ export interface Contrato {
 
 export interface Abono {
   id: string;
-  contrato_id: string;
+  contratoId: string;
   monto_pagado: number;
   fecha_pago: string;
-  registrado_por: string | null;
+  registradoPor: string | null;
   notas: string | null;
-  created_at: string;
+  createdAt: string;
   // Joined data
   contrato?: Contrato;
 }

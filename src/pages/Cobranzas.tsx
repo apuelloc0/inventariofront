@@ -23,11 +23,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import api from '@/lib/api';
 import { Contrato } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
-import { CreditCard, Loader2, MapPin, Phone, AlertTriangle, CheckCircle, Search } from 'lucide-react';
+import { CreditCard, Loader2, MapPin, Phone, AlertTriangle, CheckCircle, Search, Info } from 'lucide-react';
 import { format, addDays, isToday, isBefore, startOfDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -55,17 +60,17 @@ export default function Cobranzas() {
 
   const fetchCobrosHoy = async () => {
     try {
-      const { data, error } = await supabase
-        .from('contratos')
-        .select('*, cliente:clientes(*), producto:productos(*)')
-        .eq('estatus', 'activo');
-
-      if (error) throw error;
+      const { data } = await api.get('/contratos');
 
       const hoy = startOfDay(new Date());
       const cobros: CobroItem[] = [];
 
-      (data as Contrato[]).forEach((contrato) => {
+      // Normalizar y filtrar activos
+      const contratosActivos = data
+        .map((c: any) => ({ ...c, cliente: c.Cliente || c.cliente, producto: c.Producto || c.producto }))
+        .filter((c: any) => c.estatus === 'activo');
+
+      (contratosActivos as Contrato[]).forEach((contrato) => {
         const fechaInicio = new Date(contrato.fecha_inicio);
         const intervalo = contrato.frecuencia_pago === 'semanal' ? 7 : 15;
         const montoCuota = Number(contrato.monto_total) / contrato.cuotas;
@@ -136,14 +141,11 @@ export default function Cobranzas() {
 
     setSaving(true);
     try {
-      const { error } = await supabase.from('abonos').insert({
-        contrato_id: selectedCobro.contrato.id,
+      await api.post('/abonos', {
+        contratoId: selectedCobro.contrato.id,
         monto_pagado: monto,
-        fecha_pago: new Date().toISOString().split('T')[0],
-        registrado_por: user?.id,
+        registradoPor: user?.id,
       });
-
-      if (error) throw error;
 
       toast({ title: 'Abono registrado correctamente' });
       setDialogOpen(false);
@@ -153,7 +155,7 @@ export default function Cobranzas() {
     } catch (error: any) {
       toast({
         title: 'Error',
-        description: 'No se pudo registrar el abono',
+        description: error.response?.data?.message || 'No se pudo registrar el abono',
         variant: 'destructive',
       });
     } finally {
@@ -173,7 +175,17 @@ export default function Cobranzas() {
     <MainLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold">Cobranzas del Día</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-3xl font-bold">Cobranzas del Día</h1>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="w-5 h-5 text-muted-foreground hover:text-primary cursor-help transition-colors" />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">
+                <p>Esta es tu <b>agenda automática</b>. El sistema revisa todos los contratos activos y te muestra quién debe pagar hoy. Usa el botón "Cobrar" para registrar el pago.</p>
+              </TooltipContent>
+            </Tooltip>
+          </div>
           <p className="text-muted-foreground">
             {format(new Date(), "EEEE d 'de' MMMM, yyyy", { locale: es })}
           </p>

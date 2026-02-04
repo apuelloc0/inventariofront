@@ -1,132 +1,84 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
-import { AppRole, Profile } from '@/types/database';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import api from '@/lib/api';
+import { AppRole } from '@/types/database';
+
+interface User {
+  id: string;
+  nombre: string;
+  email: string;
+  rol: AppRole;
+}
 
 interface AuthContextType {
   user: User | null;
-  session: Session | null;
-  profile: Profile | null;
   role: AppRole | null;
-  isAdmin: boolean;
-  isCobrador: boolean;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string, username: string, fullName?: string) => Promise<{ error: Error | null }>;
-  signOut: () => Promise<void>;
+  isAdmin: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  signUp: (data: any) => Promise<{ error: any }>;
+  signOut: () => void;
+  profile: User | null; // Mantenemos profile para compatibilidad con Dashboard
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [role, setRole] = useState<AppRole | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Set up auth state listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        
-        if (session?.user) {
-          // Fetch profile and role
-          setTimeout(async () => {
-            await fetchUserData(session.user.id);
-          }, 0);
-        } else {
-          setProfile(null);
-          setRole(null);
-        }
-        setLoading(false);
-      }
-    );
+    // Al cargar la app, buscamos si hay sesión guardada
+    const storedUser = localStorage.getItem('user');
+    const token = localStorage.getItem('token');
 
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchUserData(session.user.id);
-      } else {
-        setLoading(false);
-      }
-    });
-
-    return () => subscription.unsubscribe();
+    if (storedUser && token) {
+      setUser(JSON.parse(storedUser));
+    }
+    setLoading(false);
   }, []);
 
-  const fetchUserData = async (userId: string) => {
-    try {
-      // Fetch profile
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
-      
-      setProfile(profileData as Profile | null);
+  const login = async (email: string, password: string) => {
+    const response = await api.post('/auth/login', { email, password });
+    
+    const { token, user } = response.data;
 
-      // Fetch role
-      const { data: roleData } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', userId)
-        .maybeSingle();
-      
-      setRole(roleData?.role as AppRole | null);
-    } catch (error) {
-      console.error('Error fetching user data:', error);
-    } finally {
-      setLoading(false);
+    // Guardar en localStorage
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(user));
+
+    setUser(user);
+  };
+
+  const signUp = async (data: any) => {
+    try {
+      // Enviamos los datos al endpoint de registro que acabamos de corregir
+      await api.post('/auth/registro', data);
+      return { error: null };
+    } catch (error: any) {
+      console.error('Register error:', error);
+      return { 
+        error: { 
+          message: error.response?.data?.message || 'Error al registrar usuario' 
+        } 
+      };
     }
   };
 
-  const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    return { error };
-  };
-
-  const signUp = async (email: string, password: string, username: string, fullName?: string) => {
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        emailRedirectTo: window.location.origin,
-        data: {
-          username,
-          full_name: fullName,
-        },
-      },
-    });
-    return { error };
-  };
-
-  const signOut = async () => {
-    await supabase.auth.signOut();
+  const signOut = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     setUser(null);
-    setSession(null);
-    setProfile(null);
-    setRole(null);
   };
 
   const value = {
     user,
-    session,
-    profile,
-    role,
-    isAdmin: role === 'admin',
-    isCobrador: role === 'cobrador',
+    role: user?.rol || null,
     loading,
-    signIn,
+    isAdmin: user?.rol === 'admin',
+    login,
     signUp,
     signOut,
+    profile: user, // Alias para que Dashboard funcione sin cambios
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

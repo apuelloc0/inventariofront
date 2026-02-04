@@ -20,10 +20,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { supabase } from '@/integrations/supabase/client';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import api from '@/lib/api';
 import { Contrato, EstadoContrato } from '@/types/database';
 import { useAuth } from '@/hooks/useAuth';
-import { Search, Plus, Eye, Loader2, FileText } from 'lucide-react';
+import { Search, Plus, Eye, Loader2, FileText, Info } from 'lucide-react';
 import { format } from 'date-fns';
 
 export default function Contratos() {
@@ -31,7 +36,6 @@ export default function Contratos() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterEstatus, setFilterEstatus] = useState<string>('all');
-  const { isAdmin } = useAuth();
 
   useEffect(() => {
     fetchContratos();
@@ -39,13 +43,14 @@ export default function Contratos() {
 
   const fetchContratos = async () => {
     try {
-      const { data, error } = await supabase
-        .from('contratos')
-        .select('*, cliente:clientes(*), producto:productos(*)')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      setContratos(data as Contrato[]);
+      const { data } = await api.get('/contratos');
+      // Normalizar datos por si Sequelize devuelve relaciones en mayúscula
+      const contratosNormalizados = data.map((c: any) => ({
+        ...c,
+        cliente: c.Cliente || c.cliente,
+        producto: c.Producto || c.producto
+      }));
+      setContratos(contratosNormalizados);
     } catch (error) {
       console.error('Error fetching contratos:', error);
     } finally {
@@ -76,17 +81,25 @@ export default function Contratos() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <h1 className="text-3xl font-bold">Contratos</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-3xl font-bold">Contratos</h1>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Info className="w-5 h-5 text-muted-foreground hover:text-primary cursor-help transition-colors" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  <p>El corazón del sistema. Aquí <b>unes a un Cliente con un Producto</b> y defines la deuda. Al crear un contrato, el producto se marca como vendido automáticamente.</p>
+                </TooltipContent>
+              </Tooltip>
+            </div>
             <p className="text-muted-foreground">Gestión de contratos de crédito</p>
           </div>
-          {isAdmin && (
-            <Button asChild>
-              <Link to="/contratos/nuevo">
-                <Plus className="w-4 h-4 mr-2" />
-                Nuevo Contrato
-              </Link>
-            </Button>
-          )}
+          <Button asChild>
+            <Link to="/contratos/nuevo">
+              <Plus className="w-4 h-4 mr-2" />
+              Nuevo Contrato
+            </Link>
+          </Button>
         </div>
 
         <Card>

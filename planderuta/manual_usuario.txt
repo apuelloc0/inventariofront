@@ -1,0 +1,106 @@
+MANUAL DE USUARIO Y ADMINISTRADOR
+SISTEMA DE GESTIÓN DE INVENTARIOS Y COBRANZAS
+================================================
+
+1. INTRODUCCIÓN
+----------------
+Este sistema permite gestionar de manera eficiente la venta a crédito de productos (Línea Blanca/Marrón), controlar el inventario serializado, administrar la cartera de clientes y realizar el seguimiento de las cobranzas diarias.
+
+2. ACCESO Y SEGURIDAD
+----------------------
+- Inicio de Sesión: El sistema siempre inicia solicitando credenciales para proteger la información.
+- Registro Inicial: 
+  * El PRIMER usuario que se registre en el sistema (cuando la base de datos está vacía) será automáticamente ADMINISTRADOR (Dueño).
+  * Todos los usuarios siguientes que se registren serán creados con el rol de COBRADOR (Empleado).
+- Cierre de Sesión: La sesión se mantiene activa por 24 horas. Para salir de forma segura, debe usar el botón "Cerrar Sesión". Simplemente cerrar la pestaña o retroceder no cierra la sesión.
+
+3. ROLES DE USUARIO
+--------------------
+El sistema diferencia dos niveles de acceso para seguridad del negocio:
+
+A. ADMINISTRADOR (Dueño/Gerente)
+   - Acceso TOTAL al sistema.
+   - **Gestión de Usuarios:** Puede crear cuentas para empleados, bloquear accesos y restablecer contraseñas.
+   - **Inventario:** Es el único que puede registrar nuevos productos o editar los existentes.
+   - **Reportes:** Acceso exclusivo a gráficos de ganancias, recaudación mensual y análisis de cartera.
+   - **Dashboard:** Ve métricas globales del negocio (Total Clientes, Productos Disponibles).
+
+B. COBRADOR (Empleado)
+   - Acceso limitado a la operación diaria.
+   - **Clientes:** Puede registrar nuevos clientes y actualizar sus datos de contacto.
+   - **Ventas:** Puede crear contratos y asignar productos disponibles.
+   - **Cobranzas:** Puede registrar abonos y ver su ruta de cobro diaria.
+   - **Inventario:** Puede consultar la disponibilidad de productos, pero NO puede modificar nada.
+   - **Restricciones:** No ve reportes financieros, no puede administrar usuarios y no puede editar productos.
+
+C. LIMITACIONES DEL COBRADOR (LO QUE NO PUEDE HACER)
+   A diferencia del Administrador, el perfil de Cobrador está diseñado solo para operar, no para gestionar. Por eso:
+   1. NO PUEDE ver los Reportes de Ganancias ni métricas financieras.
+   2. NO PUEDE agregar nuevos productos al inventario ni modificar los existentes.
+   3. NO PUEDE registrar nuevos usuarios ni cambiar roles.
+   4. NO PUEDE bloquear el acceso a otros empleados.
+   5. NO PUEDE restablecer contraseñas.
+
+4. MÓDULOS DEL SISTEMA
+-----------------------
+
+4.1. DASHBOARD (Pantalla Principal)
+   - Es el centro de control. Muestra un resumen rápido del día.
+   - Tarjetas informativas: Cobros pendientes hoy, Contratos Activos, Clientes en Mora.
+   - Accesos directos a las funciones más usadas.
+
+4.2. CLIENTES (Tarjetería Digital)
+   - Aquí se registra la información personal de los compradores.
+   - Es el PRIMER PASO obligatorio antes de realizar una venta.
+   - Permite ver el historial de compras y la "Deuda Actual" de cada cliente sin entrar al detalle.
+
+4.3. INVENTARIO (Productos)
+   - Gestión de productos físicos.
+   - Cada producto se maneja por unidad (Serial/SKU único).
+   - Estado "Disponible": Listo para vender.
+   - Organización en pestañas: "Disponibles" (para ventas) y "Vendidos" (historial).
+   - Estado "Vendido": Ya asignado a un contrato (desaparece de la lista de disponibles).
+
+4.4. CONTRATOS (Ventas)
+   - Es donde se formaliza la venta. Une a un Cliente con un Producto.
+   - Se define: Monto total, Cuotas, Frecuencia de pago (Semanal/Quincenal) y Fecha de inicio.
+   - Al crear un contrato, el producto se descuenta del inventario automáticamente.
+   - Estados: Activo (Deuda vigente), Pagado (Saldo $0), Vencido (Cuotas atrasadas).
+
+4.5. COBRANZAS (Abonos)
+   - Módulo para registrar el dinero recibido.
+   - El sistema valida que el monto no sea mayor a la deuda.
+   - Actualiza el saldo restante en tiempo real.
+   - Si el saldo llega a 0, el contrato se cierra automáticamente como "Pagado".
+
+4.6. REPORTES (Exclusivo Admin)
+   - Gráficos de recaudación diaria, semanal y mensual.
+   - Listados de clientes morosos y proyección de ingresos.
+
+4.7. USUARIOS (Exclusivo Admin)
+   - Panel para controlar al personal.
+   - Bloquear acceso: Impide que un ex-empleado entre al sistema.
+   - Restablecer contraseña: Útil si un empleado olvida su clave.
+   - Editar datos: Corregir nombres o cambiar roles (ascensos).
+
+5. GUÍA RÁPIDA DE OPERACIONES
+------------------------------
+
+A. ¿CÓMO REGISTRAR UNA VENTA NUEVA?
+   1. Ir a "Clientes" -> "Nuevo Cliente" (si la persona no existe).
+   2. Ir a "Contratos" -> "Nuevo Contrato".
+   3. Seleccionar al Cliente y al Producto (debe estar 'Disponible' en Inventario).
+   4. Definir las condiciones del crédito.
+   5. Guardar. El sistema generará la deuda y descontará el producto.
+
+B. ¿CÓMO REGISTRAR UN PAGO?
+   1. Ir a "Cobranzas" (o buscar al cliente en la lista).
+   2. Seleccionar el contrato activo.
+   3. Ingresar el monto recibido y una nota opcional.
+   4. Guardar. El saldo del cliente disminuirá inmediatamente.
+
+C. ¿CÓMO BLOQUEAR A UN EMPLEADO?
+   1. Entrar como Administrador.
+   2. Ir al Dashboard -> Tarjeta "Usuarios" (o menú lateral).
+   3. Buscar al empleado en la lista.
+   4. Hacer clic en el ícono de "Usuario/X" en la columna de acciones.

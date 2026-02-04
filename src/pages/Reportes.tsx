@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import MainLayout from '@/components/layout/MainLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -10,8 +11,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { supabase } from '@/integrations/supabase/client';
+import api from '@/lib/api';
 import { Contrato, Abono } from '@/types/database';
+import { useAuth } from '@/hooks/useAuth';
 import { 
   BarChart3, 
   CreditCard, 
@@ -36,6 +38,8 @@ interface ReporteStats {
 }
 
 export default function Reportes() {
+  const { isAdmin, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [stats, setStats] = useState<ReporteStats | null>(null);
   const [cobrosHoy, setCobrosHoy] = useState<any[]>([]);
   const [abonosRecientes, setAbonosRecientes] = useState<Abono[]>([]);
@@ -43,8 +47,15 @@ export default function Reportes() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchReporteData();
-  }, []);
+    // Si termina de cargar y NO es admin, lo sacamos de aquí
+    if (!authLoading) {
+      if (!isAdmin) {
+        navigate('/dashboard');
+      } else {
+        fetchReporteData();
+      }
+    }
+  }, [authLoading, isAdmin, navigate]);
 
   const fetchReporteData = async () => {
     try {
@@ -54,21 +65,28 @@ export default function Reportes() {
       const inicioMes = startOfMonth(hoy);
       const finMes = endOfMonth(hoy);
 
-      // Fetch all abonos
-      const { data: abonosData } = await supabase
-        .from('abonos')
-        .select('*, contrato:contratos(*, cliente:clientes(*))')
-        .order('fecha_pago', { ascending: false })
-        .limit(50);
+      // Peticiones en paralelo a la API local
+      const [abonosRes, contratosRes] = await Promise.all([
+        api.get('/abonos'),
+        api.get('/contratos')
+      ]);
 
-      // Fetch all contratos activos
-      const { data: contratosData } = await supabase
-        .from('contratos')
-        .select('*, cliente:clientes(*), producto:productos(*)')
-        .eq('estatus', 'activo');
+      // Normalizar abonos
+      const abonos = (abonosRes.data as any[]).map(a => {
+        const contrato = a.Contrato || a.contrato;
+        if (contrato) {
+          contrato.cliente = contrato.Cliente || contrato.cliente;
+        }
+        return { ...a, contrato };
+      }) as Abono[] || [];
 
-      const abonos = abonosData as Abono[] || [];
-      const contratos = contratosData as Contrato[] || [];
+      // Normalizar y filtrar contratos activos
+      const allContratos = (contratosRes.data as any[]).map((c: any) => ({
+        ...c,
+        cliente: c.Cliente || c.cliente,
+        producto: c.Producto || c.producto
+      })) as Contrato[] || [];
+      const contratos = allContratos.filter(c => c.estatus === 'activo');
 
       // Calculate stats
       const hoyStr = format(hoy, 'yyyy-MM-dd');

@@ -17,6 +17,12 @@ Sistema web para administrar clientes, contratos de crédito, cobranzas e invent
 - **Administradora**: Acceso completo a clientes, contratos, inventario, reportes y gestión de usuarios
 - **Personal de Cobranza**: Acceso a consulta de tarjetería, registro de abonos y lista de cobros del día
 
+### Administración de Usuarios (Solo Admin)
+- Lista de usuarios registrados en el sistema
+- Alta de nuevos empleados (Cobradores)
+- Bloqueo/Desactivación de acceso a ex-empleados
+- Restablecimiento de contraseñas
+
 ---
 
 ## 👥 Módulo de Tarjetería Digital (Clientes)
@@ -51,6 +57,7 @@ Sistema web para administrar clientes, contratos de crédito, cobranzas e invent
 - Información completa del contrato y cliente
 - Saldo restante calculado en tiempo real
 - Historial de abonos realizados con fechas y montos
+- **Generación de PDF del Contrato**: Documento legal con tabla de amortización y espacio para firma
 - Próximas fechas de pago programadas
 
 ---
@@ -64,6 +71,7 @@ Sistema web para administrar clientes, contratos de crédito, cobranzas e invent
 - Actualización automática del saldo restante
 - Cambio automático de estado a "pagado" cuando el saldo llega a cero
 - Generación de comprobante digital del pago
+- **Anulación de Movimientos**: Opción exclusiva de Admin para corregir errores de digitación
 
 ### Lista de Cobros del Día
 - Vista automática de todos los pagos que vencen hoy
@@ -192,4 +200,3 @@ ABONOS
 - Alertas automáticas de cobros del día al iniciar sesión
 - Validación de formularios con mensajes claros
 - Backend con Lovable Cloud (Supabase) para autenticación, base de datos y funciones
-
